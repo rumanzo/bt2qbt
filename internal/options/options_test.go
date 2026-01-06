@@ -17,6 +17,61 @@ type TestArgsCase struct {
 	expected *Opts
 }
 
+func mergeOpts(base, overlay *Opts) *Opts {
+	if overlay == nil {
+		return base
+	}
+	if overlay.Client != "" {
+		base.Client = overlay.Client
+	}
+	if overlay.BitDir != "" {
+		base.BitDir = overlay.BitDir
+	}
+	if overlay.QBitDir != "" {
+		base.QBitDir = overlay.QBitDir
+	}
+	if overlay.PrivateQBitDir != "" {
+		base.PrivateQBitDir = overlay.PrivateQBitDir
+	}
+	if overlay.Categories != "" {
+		base.Categories = overlay.Categories
+	}
+	if overlay.DelugeConfig != "" {
+		base.DelugeConfig = overlay.DelugeConfig
+	}
+	if overlay.DelugeStateDir != "" {
+		base.DelugeStateDir = overlay.DelugeStateDir
+	}
+	if overlay.DelugeLabels != "" {
+		base.DelugeLabels = overlay.DelugeLabels
+	}
+	if overlay.DelugePrivacy != "" {
+		base.DelugePrivacy = overlay.DelugePrivacy
+	}
+	if overlay.WithoutLabels {
+		base.WithoutLabels = true
+	}
+	if overlay.WithoutTags {
+		base.WithoutTags = true
+	}
+	if overlay.SearchPaths != nil {
+		base.SearchPaths = overlay.SearchPaths
+	}
+	if overlay.Replaces != nil {
+		base.Replaces = overlay.Replaces
+	}
+	if overlay.PathSeparator != "" {
+		base.PathSeparator = overlay.PathSeparator
+	}
+	if overlay.Stats {
+		base.Stats = true
+	}
+	if overlay.Version {
+		base.Version = true
+	}
+	return base
+}
+
 func TestOptionsArgs(t *testing.T) {
 	cases := []TestArgsCase{
 		{
@@ -56,20 +111,24 @@ func TestOptionsArgs(t *testing.T) {
 			args: []string{
 				"--source", "/dir",
 				"--destination", "/dir",
+				"--destination-private", "/dir_private",
 				"--categories", "/dir/q.json",
 				"--replace", "dir1,dir2", "-r", "dir3,dir4",
 				"--sep", "/",
 				"--search", "/dir5", "-t", "/dir6/",
+				"--stats",
 				"--without-tags"},
 			mustFail: false,
 			expected: &Opts{
-				BitDir:        "/dir",
-				QBitDir:       "/dir",
-				Categories:    "/dir/q.json",
-				Replaces:      []string{"dir1,dir2", "dir3,dir4"},
-				PathSeparator: "/",
-				SearchPaths:   []string{"/dir5", "/dir6/"},
-				WithoutTags:   true,
+				BitDir:         "/dir",
+				QBitDir:        "/dir",
+				PrivateQBitDir: "/dir_private",
+				Categories:     "/dir/q.json",
+				Replaces:       []string{"dir1,dir2", "dir3,dir4"},
+				PathSeparator:  "/",
+				SearchPaths:    []string{"/dir5", "/dir6/"},
+				Stats:          true,
+				WithoutTags:    true,
 			},
 		},
 	}
@@ -83,12 +142,13 @@ func TestOptionsArgs(t *testing.T) {
 				}
 			}
 			if testCase.expected != nil {
-				if !reflect.DeepEqual(testCase.expected, opts) && !testCase.mustFail {
-					changes, err := diff.Diff(opts, testCase.expected, diff.DiscardComplexOrigin())
+				expected := mergeOpts(PrepareOpts(), testCase.expected)
+				if !reflect.DeepEqual(expected, opts) && !testCase.mustFail {
+					changes, err := diff.Diff(opts, expected, diff.DiscardComplexOrigin())
 					if err != nil {
 						t.Error(err.Error())
 					}
-					t.Fatalf("Unexpected error: opts isn't equoptions:\nGot: %#v\nExpect %#v\nDiff: %v\\n", opts, testCase.expected, spew.Sdump(changes))
+					t.Fatalf("Unexpected error: opts isn't equoptions:\nGot: %#v\nExpect %#v\nDiff: %v\\n", opts, expected, spew.Sdump(changes))
 				}
 			}
 		})
@@ -170,6 +230,15 @@ func TestOptionsHandle(t *testing.T) {
 				refOpts := PrepareOpts()
 				testCase.opts.Categories = refOpts.Categories
 			}
+			if testCase.opts.Client == "" {
+				testCase.opts.Client = "qbt"
+			}
+			if testCase.expected != nil && testCase.expected.Client == "" {
+				testCase.expected.Client = "qbt"
+			}
+			if testCase.expected != nil && testCase.expected.DelugePrivacy == "" {
+				testCase.expected.DelugePrivacy = "all"
+			}
 			HandleOpts(testCase.opts)
 			if testCase.expected != nil {
 				changes, err := diff.Diff(testCase.opts, testCase.expected, diff.DiscardComplexOrigin())
@@ -209,7 +278,17 @@ func TestOptionsChecks(t *testing.T) {
 			mustFail: false,
 		},
 		{
-			name: "003 Must fail do not exists folders or files test",
+			name: "003 Check exists private destination",
+			opts: &Opts{
+				BitDir:         "../../test/data",
+				QBitDir:        "../../test/data",
+				PrivateQBitDir: "../../test/data",
+				SearchPaths:    []string{},
+			},
+			mustFail: false,
+		},
+		{
+			name: "004 Must fail do not exists folders or files test",
 			opts: &Opts{
 				BitDir:      "/dir",
 				QBitDir:     "/dir",
@@ -220,7 +299,7 @@ func TestOptionsChecks(t *testing.T) {
 			mustFail: true,
 		},
 		{
-			name: "004 Must fail do not exists qbitdir test",
+			name: "005 Must fail do not exists qbitdir test",
 			opts: &Opts{
 				BitDir:      "../../test/data",
 				QBitDir:     "/dir",
